@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mapa Leadów — Polska</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f4f6fa;
+    --surface: #ffffff;
+    --surface2: #f0f4f9;
+    --border: rgba(0,0,0,0.09);
+    --border2: rgba(0,0,0,0.15);
+    --text: #1a1d26;
+    --text2: #6b7280;
+    --text3: #9ca3af;
+    --map-fill: #d6e8f7;
+    --map-stroke: #8bb0d4;
+    --map-bg: #e8f4fb;
+    --radius: 10px;
+    --radius-lg: 16px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 4px 16px rgba(0,0,0,0.04);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111318;
+      --surface: #1c2028;
+      --surface2: #252932;
+      --border: rgba(255,255,255,0.08);
+      --border2: rgba(255,255,255,0.14);
+      --text: #e8eaf0;
+      --text2: #8b909e;
+      --text3: #545860;
+      --map-fill: #1e2e42;
+      --map-stroke: #2e4a66;
+      --map-bg: #141b24;
+      --shadow: 0 1px 3px rgba(0,0,0,0.3), 0 4px 16px rgba(0,0,0,0.2);
+    }
+  }
+
+  body {
+    font-family: 'DM Sans', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 20px;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  header h1 {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  header h1 span.badge {
+    font-size: 11px;
+    font-weight: 500;
+    background: #dbeafe;
+    color: #1d4ed8;
+    padding: 3px 9px;
+    border-radius: 20px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    header h1 span.badge { background: #1e3a5f; color: #60a5fa; }
+  }
+
+  .export-btn {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text2);
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    padding: 7px 14px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .export-btn:hover { background: var(--surface2); }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+
+  @media (max-width: 800px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 14px;
+    box-shadow: var(--shadow);
+  }
+
+  .card-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text3);
+    margin-bottom: 10px;
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .stat {
+    background: var(--surface2);
+    border-radius: 8px;
+    padding: 10px;
+    text-align: center;
+  }
+
+  .stat .val {
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--text);
+    display: block;
+    line-height: 1.1;
+  }
+
+  .stat .lbl {
+    font-size: 11px;
+    color: var(--text2);
+    margin-top: 2px;
+  }
+
+  .filters { display: flex; flex-direction: column; gap: 8px; }
+
+  .filters input,
+  .filters select {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    width: 100%;
+    padding: 8px 10px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .filters input:focus,
+  .filters select:focus { border-color: var(--border2); }
+
+  .reset-btn {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    width: 100%;
+    padding: 8px;
+    background: transparent;
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    color: var(--text2);
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .reset-btn:hover { background: var(--surface2); }
+
+  .legend { display: flex; flex-direction: column; gap: 6px; }
+  .leg-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); }
+  .leg-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+  .list-wrap {
+    max-height: 220px;
+    overflow-y: auto;
+    margin-top: 2px;
+  }
+
+  .list-wrap::-webkit-scrollbar { width: 4px; }
+  .list-wrap::-webkit-scrollbar-track { background: transparent; }
+  .list-wrap::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  .lead-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 4px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    border-radius: 6px;
+    transition: background 0.1s;
+  }
+  .lead-row:last-child { border-bottom: none; }
+  .lead-row:hover { background: var(--surface2); }
+  .lead-row .ld { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .lead-row .ln { font-size: 12px; font-weight: 500; color: var(--text); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lead-row .lc { font-size: 11px; color: var(--text3); white-space: nowrap; }
+
+  .more-label { font-size: 11px; color: var(--text3); text-align: center; padding: 6px 0; }
+
+  .map-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    position: relative;
+  }
+
+  #map-svg { display: block; width: 100%; height: auto; }
+
+  .tooltip {
+    position: absolute;
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    padding: 10px 13px;
+    font-size: 12px;
+    pointer-events: none;
+    display: none;
+    z-index: 20;
+    max-width: 220px;
+    line-height: 1.7;
+    box-shadow: var(--shadow);
+  }
+  .tooltip strong { font-size: 13px; font-weight: 600; color: var(--text); display: block; }
+  .tooltip .ts { color: var(--text2); font-size: 11px; }
+  .tooltip .te { color: #2563eb; font-size: 11px; }
+
+  .map-note {
+    position: absolute;
+    bottom: 10px;
+    left: 12px;
+    font-size: 10px;
+    color: var(--text3);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>
+    Mapa Leadów
+    <span class="badge" id="hdr-count">103 firmy</span>
+  </h1>
+  <button class="export-btn" onclick="exportCSV()">Eksportuj CSV</button>
+</header>
+
+<div class="layout">
+
+  <aside class="sidebar">
+
+    <div class="card">
+      <div class="card-title">Statystyki</div>
+      <div class="stats-grid">
+        <div class="stat"><span class="val" id="sAll">103</span><span class="lbl">Wszystkich</span></div>
+        <div class="stat"><span class="val" id="sVis">103</span><span class="lbl">Widocznych</span></div>
+        <div class="stat"><span class="val" id="sCit">—</span><span class="lbl">Miast</span></div>
+        <div class="stat"><span class="val" id="sBrn">—</span><span class="lbl">Branż</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Filtry</div>
+      <div class="filters">
+        <input type="text" id="srch" placeholder="Szukaj firmy lub branży..." oninput="doFilter()">
+        <select id="fB" onchange="doFilter()"><option value="">Wszystkie branże</option></select>
+        <select id="fC" onchange="doFilter()"><option value="">Wszystkie miasta</option></select>
+        <select id="fS" onchange="doFilter()">
+          <option value="">Wszystkie statusy</option>
+          <option>Nowy</option>
+          <option>Kontaktowany</option>
+          <option>Zainteresowany</option>
+          <option>Negocjacje</option>
+          <option>Zamknięty</option>
+        </select>
+        <button class="reset-btn" onclick="resetFilters()">Resetuj filtry</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Legenda statusów</div>
+      <div class="legend">
+        <div class="leg-row"><div class="leg-dot" style="background:#378ADD"></div>Nowy</div>
+        <div class="leg-row"><div class="leg-dot" style="background:#EF9F27"></div>Kontaktowany</div>
+        <div class="leg-row"><div class="leg-dot" style="background:#1D9E75"></div>Zainteresowany</div>
+        <div class="leg-row"><div class="leg-dot" style="background:#D85A30"></div>Negocjacje</div>
+        <div class="leg-row"><div class="leg-dot" style="background:#639922"></div>Zamknięty</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Lista leadów (<span id="lst-count">103</span>)</div>
+      <div class="list-wrap" id="lst"></div>
+    </div>
+
+  </aside>
+
+  <div class="map-card">
+    <svg id="map-svg" viewBox="0 0 800 620"></svg>
+    <div class="tooltip" id="tip"></div>
+    <div class="map-note">Najedź na kropkę aby zobaczyć szczegóły</div>
+  </div>
+
+</div>
+
+<script>
+const SC={Nowy:"#378ADD",Kontaktowany:"#EF9F27",Zainteresowany:"#1D9E75",Negocjacje:"#D85A30","Zamknięty":"#639922"};
+
+const LEADS=[
+  {n:"Budlex Nieruchomości",b:"Budownictwo",c:"Poznań",t:"601 234 567",e:"kontakt@budlex.pl",s:"Nowy",lat:52.406,lng:16.925},
+  {n:"TechSoft Solutions",b:"IT / Oprogramowanie",c:"Warszawa",t:"602 345 678",e:"biuro@techsoft.pl",s:"Kontaktowany",lat:52.229,lng:21.012},
+  {n:"GreenFood Sp. z o.o.",b:"Gastronomia / FMCG",c:"Kraków",t:"603 456 789",e:"info@greenfood.pl",s:"Zainteresowany",lat:50.061,lng:19.937},
+  {n:"AutoMax Serwis",b:"Motoryzacja",c:"Wrocław",t:"604 567 890",e:"serwis@automax.pl",s:"Negocjacje",lat:51.107,lng:17.038},
+  {n:"MedPlus Klinika",b:"Medycyna / Zdrowie",c:"Gdańsk",t:"605 678 901",e:"recepcja@medplus.pl",s:"Zamknięty",lat:54.352,lng:18.646},
+  {n:"LogiTrans Sp. z o.o.",b:"Transport / Logistyka",c:"Łódź",t:"606 789 012",e:"biuro@logitrans.pl",s:"Nowy",lat:51.759,lng:19.457},
+  {n:"AgriPol Farm",b:"Rolnictwo",c:"Kalisz",t:"607 890 123",e:"kontakt@agripol.pl",s:"Kontaktowany",lat:51.757,lng:18.083},
+  {n:"StyleHouse Moda",b:"Odzież / Moda",c:"Poznań",t:"608 901 234",e:"info@stylehouse.pl",s:"Zainteresowany",lat:52.406,lng:16.925},
+  {n:"EduTech Academy",b:"Edukacja",c:"Warszawa",t:"609 012 345",e:"akademia@edutech.pl",s:"Negocjacje",lat:52.229,lng:21.012},
+  {n:"FinPro Doradztwo",b:"Finanse / Doradztwo",c:"Kraków",t:"610 123 456",e:"biuro@finpro.pl",s:"Zamknięty",lat:50.061,lng:19.937},
+  {n:"Metalwork Produkcja",b:"Produkcja / Metal",c:"Gliwice",t:"611 234 567",e:"produkcja@metalwork.pl",s:"Nowy",lat:50.294,lng:18.665},
+  {n:"CloudNet Hosting",b:"IT / Hosting",c:"Wrocław",t:"612 345 678",e:"support@cloudnet.pl",s:"Kontaktowany",lat:51.107,lng:17.038},
+  {n:"FreshMarket Sklep",b:"Handel / Spożywczy",c:"Gdynia",t:"613 456 789",e:"sklep@freshmarket.pl",s:"Zainteresowany",lat:54.518,lng:18.531},
+  {n:"BudPro Remonty",b:"Budownictwo / Remonty",c:"Poznań",t:"614 567 890",e:"remonty@budpro.pl",s:"Negocjacje",lat:52.406,lng:16.925},
+  {n:"PrintMax Drukarnia",b:"Poligrafia / Druk",c:"Bydgoszcz",t:"615 678 901",e:"druk@printmax.pl",s:"Zamknięty",lat:53.123,lng:18.008},
+  {n:"EcoEnergy Solar",b:"Energetyka / OZE",c:"Rzeszów",t:"616 789 012",e:"solar@ecoenergy.pl",s:"Nowy",lat:50.041,lng:21.999},
+  {n:"LegalPro Kancelaria",b:"Prawo / Usługi prawne",c:"Warszawa",t:"617 890 123",e:"kancelaria@legalpro.pl",s:"Kontaktowany",lat:52.229,lng:21.012},
+  {n:"SportZone Sklep",b:"Sport / Rekreacja",c:"Katowice",t:"618 901 234",e:"sklep@sportzone.pl",s:"Zainteresowany",lat:50.258,lng:19.028},
+  {n:"HotelGrand Resort",b:"Turystyka / Hotelarstwo",c:"Zakopane",t:"619 012 345",e:"rezerwacje@hotelgrand.pl",s:"Negocjacje",lat:49.299,lng:19.948},
+  {n:"WebAgency Digital",b:"Marketing / Reklama",c:"Poznań",t:"620 123 456",e:"hello@webagency.pl",s:"Zamknięty",lat:52.406,lng:16.925},
+  {n:"AgroStar Nawozy",b:"Rolnictwo / Chemia",c:"Gniezno",t:"621 234 567",e:"sprzedaz@agrostar.pl",s:"Nowy",lat:52.535,lng:17.598},
+  {n:"MedTech Aparatura",b:"Sprzęt medyczny",c:"Łódź",t:"622 345 678",e:"info@medtech.pl",s:"Kontaktowany",lat:51.759,lng:19.457},
+  {n:"FlexWork HR",b:"Rekrutacja / HR",c:"Warszawa",t:"623 456 789",e:"rekrutacja@flexwork.pl",s:"Zainteresowany",lat:52.229,lng:21.012},
+  {n:"ArchDesign Studio",b:"Architektura",c:"Kraków",t:"624 567 890",e:"studio@archdesign.pl",s:"Negocjacje",lat:50.061,lng:19.937},
+  {n:"FoodDeli Catering",b:"Gastronomia / Catering",c:"Wrocław",t:"625 678 901",e:"catering@fooddeli.pl",s:"Zamknięty",lat:51.107,lng:17.038},
+  {n:"SafeGuard Ochrona",b:"Ochrona / Bezpieczeństwo",c:"Gdańsk",t:"626 789 012",e:"ochrona@safeguard.pl",s:"Nowy",lat:54.352,lng:18.646},
+  {n:"TextilePro Tkaniny",b:"Włókiennictwo",c:"Łódź",t:"627 890 123",e:"tkaniny@textilepro.pl",s:"Kontaktowany",lat:51.759,lng:19.457},
+  {n:"ITConsult Group",b:"IT / Konsulting",c:"Poznań",t:"628 901 234",e:"biuro@itconsult.pl",s:"Zainteresowany",lat:52.406,lng:16.925},
+  {n:"PharmaLife Apteka",b:"Farmacja",c:"Lublin",t:"629 012 345",e:"apteka@pharmalife.pl",s:"Negocjacje",lat:51.247,lng:22.569},
+  {n:"CleanPro Usługi",b:"Usługi sprzątające",c:"Szczecin",t:"630 123 456",e:"kontakt@cleanpro.pl",s:"Zamknięty",lat:53.428,lng:14.553},
+  {n:"WoodCraft Meble",b:"Meblarstwo / Drewno",c:"Kielce",t:"631 234 567",e:"meble@woodcraft.pl",s:"Nowy",lat:50.866,lng:20.628},
+  {n:"DataAnalytics SA",b:"IT / Analityka danych",c:"Warszawa",t:"632 345 678",e:"info@dataanalytics.pl",s:"Kontaktowany",lat:52.229,lng:21.012},
+  {n:"AutoParts Centrum",b:"Motoryzacja / Części",c:"Radom",t:"633 456 789",e:"sprzedaz@autoparts.pl",s:"Zainteresowany",lat:51.403,lng:21.146},
+  {n:"GreenBuild Ekologia",b:"Budownictwo ekologiczne",c:"Poznań",t:"634 567 890",e:"biuro@greenbuild.pl",s:"Negocjacje",lat:52.406,lng:16.925},
+  {n:"TravelWay Biuro",b:"Turystyka / Travel",c:"Gdańsk",t:"635 678 901",e:"biuro@travelway.pl",s:"Zamknięty",lat:54.352,lng:18.646},
+  {n:"ChemPlast Tworzywa",b:"Chemia / Tworzywa sztuczne",c:"Toruń",t:"636 789 012",e:"produkcja@chemplast.pl",s:"Nowy",lat:53.014,lng:18.598},
+  {n:"MediaPro Studio",b:"Media / Produkcja",c:"Warszawa",t:"637 890 123",e:"studio@mediapro.pl",s:"Kontaktowany",lat:52.229,lng:21.012},
+  {n:"VetClinic Weterynarz",b:"Weterynaria",c:"Kraków",t:"638 901 234",e:"klinika@vetclinic.pl",s:"Zainteresowany",lat:50.061,lng:19.937},
+  {n:"ElektroPol Instalacje",b:"Elektrotechnika",c:"Wrocław",t:"639 012 345",e:"instalacje@elektropol.pl",s:"Negocjacje",lat:51.107,lng:17.038},
+  {n:"QuickCar Wypożyczalnia",b:"Motoryzacja / Wynajem",c:"Gdańsk",t:"640 123 456",e:"wynajem@quickcar.pl",s:"Zamknięty",lat:54.352,lng:18.646},
+  {n:"SteelTech Konstrukcje",b:"Produkcja / Stal",c:"Bytom",t:"641 234 567",e:"biuro@steeltech.pl",s:"Nowy",lat:50.348,lng:18.913},
+  {n:"EventPro Organizacja",b:"Eventy / Organizacja",c:"Poznań",t:"642 345 678",e:"eventy@eventpro.pl",s:"Kontaktowany",lat:52.406,lng:16.925},
+  {n:"InsurePlus Ubezpieczenia",b:"Ubezpieczenia",c:"Warszawa",t:"643 456 789",e:"kontakt@insureplus.pl",s:"Zainteresowany",lat:52.229,lng:21.012},
+  {n:"FarmFresh Owoce",b:"Rolnictwo / Owoce",c:"Grójec",t:"644 567 890",e:"sprzedaz@farmfresh.pl",s:"Negocjacje",lat:51.861,lng:20.868},
+  {n:"CodeFactory Dev",b:"IT / Software Dev",c:"Wrocław",t:"645 678 901",e:"dev@codefactory.pl",s:"Zamknięty",lat:51.107,lng:17.038},
+  {n:"NailBar Studio",b:"Kosmetyka / Uroda",c:"Poznań",t:"646 789 012",e:"studio@nailbar.pl",s:"Nowy",lat:52.406,lng:16.925},
+  {n:"PortMaster Logistyka",b:"Logistyka / Port",c:"Gdynia",t:"647 890 123",e:"logistyka@portmaster.pl",s:"Kontaktowany",lat:54.518,lng:18.531},
+  {n:"BioFood Organic",b:"Żywność ekologiczna",c:"Wrocław",t:"648 901 234",e:"info@biofood.pl",s:"Zainteresowany",lat:51.107,lng:17.038},
+  {n:"TaxAdvisor Sp. z o.o.",b:"Doradztwo podatkowe",c:"Warszawa",t:"649 012 345",e:"doradcy@taxadvisor.pl",s:"Negocjacje",lat:52.229,lng:21.012},
+  {n:"PhotoArt Studio",b:"Fotografia",c:"Kraków",t:"650 123 456",e:"studio@photoart.pl",s:"Zamknięty",lat:50.061,lng:19.937},
+  {n:"KlimaMax Klimatyzacja",b:"HVAC / Klimatyzacja",c:"Poznań",t:"651 234 567",e:"serwis@klimamax.pl",s:"Nowy",lat:52.406,lng:16.925},
+  {n:"FlexBox Magazyny",b:"Magazynowanie / Wynajem",c:"Łódź",t:"652 345 678",e:"biuro@flexbox.pl",s:"Kontaktowany",lat:51.759,lng:19.457},
+  {n:"FitLife Siłownia",b:"Fitness / Sport",c:"Gdańsk",t:"653 456 789",e:"kontakt@fitlife.pl",s:"Zainteresowany",lat:54.352,lng:18.646},
+  {n:"LocalBrew Browar",b:"Browarnictwo",c:"Żywiec",t:"654 567 890",e:"browar@localbrew.pl",s:"Negocjacje",lat:49.685,lng:19.194},
+  {n:"SmartHome Domotyka",b:"Smart Home / IoT",c:"Warszawa",t:"655 678 901",e:"info@smarthome.pl",s:"Zamknięty",lat:52.229,lng:21.012},
+  {n:"LandscapePro Ogród",b:"Ogrodnictwo / Krajobraz",c:"Poznań",t:"656 789 012",e:"ogrody@landscapepro.pl",s:"Nowy",lat:52.406,lng:16.925},
+  {n:"AirFreight Cargo",b:"Lotnictwo / Cargo",c:"Warszawa",t:"657 890 123",e:"cargo@airfreight.pl",s:"Kontaktowany",lat:52.229,lng:21.012},
+  {n:"SoftDent Stomatologia",b:"Stomatologia",c:"Lublin",t:"658 901 234",e:"rejestracja@softdent.pl",s:"Zainteresowany",lat:51.247,lng:22.569},
+  {n:"CityPark Deweloper",b:"Deweloperzy",c:"Wrocław",t:"659 012 345",e:"sprzedaz@citypark.pl",s:"Negocjacje",lat:51.107,lng:17.038},
+  {n:"RailTech Koleje",b:"Transport kolejowy",c:"Warszawa",t:"660 123 456",e:"biuro@railtech.pl",s:"Zamknięty",lat:52.229,lng:21.012},
+  {n:"GlassArt Szkło",b:"Szklarstwo / Szkło",c:"Częstochowa",t:"661 234 567",e:"produkcja@glassart.pl",s:"Nowy",lat:50.814,lng:19.121},
+  {n:"QuickPrint Kserokopia",b:"Usługi druku",c:"Poznań",t:"662 345 678",e:"druk@quickprint.pl",s:"Kontaktowany",lat:52.406,lng:16.925},
+  {n:"HeadHunt Rekrutacja",b:"Rekrutacja / Executive",c:"Warszawa",t:"663 456 789",e:"biuro@headhunt.pl",s:"Zainteresowany",lat:52.229,lng:21.012},
+  {n:"MarineShip Żegluga",b:"Transport morski",c:"Gdańsk",t:"664 567 890",e:"kontakt@marineship.pl",s:"Negocjacje",lat:54.352,lng:18.646},
+  {n:"TechRepair Serwis",b:"Serwis elektroniki",c:"Kraków",t:"665 678 901",e:"serwis@techrepair.pl",s:"Zamknięty",lat:50.061,lng:19.937},
+  {n:"ForestWood Drewno",b:"Leśnictwo / Drewno",c:"Białystok",t:"666 789 012",e:"handel@forestwood.pl",s:"Nowy",lat:53.132,lng:23.168},
+  {n:"CoolDrink Napoje",b:"Produkcja napojów",c:"Łódź",t:"667 890 123",e:"dystrybucja@cooldrink.pl",s:"Kontaktowany",lat:51.759,lng:19.457},
+  {n:"DigitalSign Reklama",b:"Reklama zewnętrzna",c:"Poznań",t:"668 901 234",e:"reklama@digitalsign.pl",s:"Zainteresowany",lat:52.406,lng:16.925},
+  {n:"AgroChem Środki ochrony",b:"Agrotechnika / Chemia",c:"Kielce",t:"669 012 345",e:"sprzedaz@agrochem.pl",s:"Negocjacje",lat:50.866,lng:20.628},
+  {n:"MobilePay Fintech",b:"Fintech / Płatności",c:"Warszawa",t:"670 123 456",e:"info@mobilepay.pl",s:"Zamknięty",lat:52.229,lng:21.012},
+  {n:"PrintBook Wydawnictwo",b:"Wydawnictwo",c:"Kraków",t:"671 234 567",e:"redakcja@printbook.pl",s:"Nowy",lat:50.061,lng:19.937},
+  {n:"SafeData Cybersec",b:"IT / Cyberbezpieczeństwo",c:"Warszawa",t:"672 345 678",e:"kontakt@safedata.pl",s:"Kontaktowany",lat:52.229,lng:21.012},
+  {n:"KidsWorld Zabawki",b:"Zabawki / Dzieci",c:"Poznań",t:"673 456 789",e:"sklep@kidsworld.pl",s:"Zainteresowany",lat:52.406,lng:16.925},
+  {n:"ProWeld Spawalnictwo",b:"Spawalnictwo / Metal",c:"Dąbrowa Górnicza",t:"674 567 890",e:"biuro@proweld.pl",s:"Negocjacje",lat:50.322,lng:19.188},
+  {n:"RentFlat Nieruchomości",b:"Nieruchomości / Wynajem",c:"Gdańsk",t:"675 678 901",e:"biuro@rentflat.pl",s:"Zamknięty",lat:54.352,lng:18.646},
+  {n:"CafeBlend Kawiarnia",b:"Gastronomia / Café",c:"Wrocław",t:"676 789 012",e:"kontakt@cafeblend.pl",s:"Nowy",lat:51.107,lng:17.038},
+  {n:"GeoSurvey Geodezja",b:"Geodezja / Pomiary",c:"Lublin",t:"677 890 123",e:"geodezja@geosurvey.pl",s:"Kontaktowany",lat:51.247,lng:22.569},
+  {n:"PlantNursery Szkółka",b:"Ogrodnictwo / Szkółki",c:"Kalisz",t:"678 901 234",e:"szkol@plantnursery.pl",s:"Zainteresowany",lat:51.757,lng:18.083},
+  {n:"WindEnergy Turbiny",b:"Energetyka wiatrowa",c:"Szczecin",t:"679 012 345",e:"biuro@windenergy.pl",s:"Negocjacje",lat:53.428,lng:14.553},
+  {n:"MoldTech Formy",b:"Produkcja form / Tworzywa",c:"Bielsko-Biała",t:"680 123 456",e:"produkcja@moldtech.pl",s:"Zamknięty",lat:49.822,lng:19.044},
+  {n:"TaxFree Import/Eksport",b:"Import / Eksport",c:"Gdynia",t:"681 234 567",e:"handel@taxfree.pl",s:"Nowy",lat:54.518,lng:18.531},
+  {n:"HealthyMeal Dieta",b:"Dietetyka / Catering",c:"Warszawa",t:"682 345 678",e:"diety@healthymeal.pl",s:"Kontaktowany",lat:52.229,lng:21.012},
+  {n:"SolarRoof Dachy",b:"Budownictwo / PV",c:"Rzeszów",t:"683 456 789",e:"dachy@solarroof.pl",s:"Zainteresowany",lat:50.041,lng:21.999},
+  {n:"BrandStudio Branding",b:"Marketing / Branding",c:"Poznań",t:"684 567 890",e:"studio@brandstudio.pl",s:"Negocjacje",lat:52.406,lng:16.925},
+  {n:"PearlJewel Jubiler",b:"Jubilerstwo",c:"Kraków",t:"685 678 901",e:"sklep@pearljewel.pl",s:"Zamknięty",lat:50.061,lng:19.937},
+  {n:"ColdChain Chłodnie",b:"Logistyka / Chłodnie",c:"Łódź",t:"686 789 012",e:"chlodn@coldchain.pl",s:"Nowy",lat:51.759,lng:19.457},
+  {n:"HomeCare Opieka",b:"Opieka / Social",c:"Poznań",t:"687 890 123",e:"opieka@homecare.pl",s:"Kontaktowany",lat:52.406,lng:16.925},
+  {n:"SkiResort Narty",b:"Turystyka / Sport zimowy",c:"Szklarska Poręba",t:"688 901 234",e:"resort@skiresort.pl",s:"Zainteresowany",lat:50.826,lng:15.517},
+  {n:"BioPharm Suplementy",b:"Farmacja / Suplementy",c:"Warszawa",t:"689 012 345",e:"sprzedaz@biopharm.pl",s:"Negocjacje",lat:52.229,lng:21.012},
+  {n:"FireSafe Ppoż.",b:"Ochrona ppoż.",c:"Katowice",t:"690 123 456",e:"biuro@firesafe.pl",s:"Zamknięty",lat:50.258,lng:19.028},
+  {n:"MegaStore Retail",b:"Handel detaliczny",c:"Wrocław",t:"691 234 567",e:"sklep@megastore.pl",s:"Nowy",lat:51.107,lng:17.038},
+  {n:"ElektroMont Montaż",b:"Elektroinstalacje",c:"Bydgoszcz",t:"692 345 678",e:"montaz@elektromont.pl",s:"Kontaktowany",lat:53.123,lng:18.008},
+  {n:"PolyPack Opakowania",b:"Opakowania / Folia",c:"Toruń",t:"693 456 789",e:"handel@polypack.pl",s:"Zainteresowany",lat:53.014,lng:18.598},
+  {n:"GameDev Studio",b:"IT / Gaming",c:"Warszawa",t:"694 567 890",e:"dev@gamedevstudio.pl",s:"Negocjacje",lat:52.229,lng:21.012},
+  {n:"TruckService Naprawa",b:"Transport / Serwis TIR",c:"Poznań",t:"695 678 901",e:"serwis@truckservice.pl",s:"Zamknięty",lat:52.406,lng:16.925},
+  {n:"FinLease Leasing",b:"Finanse / Leasing",c:"Warszawa",t:"696 789 012",e:"leasing@finlease.pl",s:"Nowy",lat:52.229,lng:21.012},
+  {n:"SoundPro Audio",b:"Dźwięk / Produkcja muzyczna",c:"Kraków",t:"697 890 123",e:"studio@soundpro.pl",s:"Kontaktowany",lat:50.061,lng:19.937},
+  {n:"Gastech Instalacje",b:"Gazownictwo",c:"Wrocław",t:"698 901 234",e:"instalacje@gastech.pl",s:"Zainteresowany",lat:51.107,lng:17.038},
+  {n:"ZooWorld Zoologiczny",b:"Zoologiczny / Pet",c:"Poznań",t:"699 012 345",e:"sklep@zooworld.pl",s:"Negocjacje",lat:52.406,lng:16.925},
+  {n:"ConcretePro Beton",b:"Budownictwo / Beton",c:"Opole",t:"700 123 456",e:"biuro@concretepro.pl",s:"Zamknięty",lat:50.668,lng:17.926},
+  {n:"SkyDrone Drony",b:"Lotnictwo / Drony / UAV",c:"Warszawa",t:"701 234 567",e:"kontakt@skydrone.pl",s:"Nowy",lat:52.229,lng:21.012},
+  {n:"NaturalSpa Wellness",b:"SPA / Wellness",c:"Gdańsk",t:"702 345 678",e:"rezerwacje@naturalspa.pl",s:"Kontaktowany",lat:54.352,lng:18.646},
+  {n:"PaperMill Papier",b:"Produkcja papieru",c:"Świecie",t:"703 456 789",e:"produkcja@papermill.pl",s:"Zainteresowany",lat:53.407,lng:18.444},
+];
+
+let filtered=[...LEADS];
+let proj=null;
+
+function populate(){
+  const bs=document.getElementById('fB'),cs=document.getElementById('fC');
+  [...new Set(LEADS.map(l=>l.b))].sort().forEach(v=>{
+    const o=document.createElement('option');o.value=v;o.textContent=v;bs.appendChild(o);
+  });
+  [...new Set(LEADS.map(l=>l.c))].sort().forEach(v=>{
+    const o=document.createElement('option');o.value=v;o.textContent=v;cs.appendChild(o);
+  });
+}
+
+function doFilter(){
+  const q=document.getElementById('srch').value.toLowerCase();
+  const b=document.getElementById('fB').value;
+  const c=document.getElementById('fC').value;
+  const s=document.getElementById('fS').value;
+  filtered=LEADS.filter(l=>
+    (!q||l.n.toLowerCase().includes(q)||l.b.toLowerCase().includes(q))&&
+    (!b||l.b===b)&&(!c||l.c===c)&&(!s||l.s===s)
+  );
+  updateStats();renderDots();renderList();
+}
+
+function resetFilters(){
+  document.getElementById('srch').value='';
+  document.getElementById('fB').value='';
+  document.getElementById('fC').value='';
+  document.getElementById('fS').value='';
+  filtered=[...LEADS];
+  updateStats();renderDots();renderList();
+}
+
+function updateStats(){
+  document.getElementById('sAll').textContent=LEADS.length;
+  document.getElementById('sVis').textContent=filtered.length;
+  document.getElementById('sCit').textContent=new Set(filtered.map(l=>l.c)).size;
+  document.getElementById('sBrn').textContent=new Set(filtered.map(l=>l.b)).size;
+  document.getElementById('lst-count').textContent=filtered.length;
+  document.getElementById('hdr-count').textContent=filtered.length+' firm'+(filtered.length===1?'a':filtered.length<5?'y':'');
+}
+
+function jitter(i,ax){const s=(i*173+(ax?91:37))%100;return(s-50)*0.04;}
+
+function renderDots(){
+  if(!proj)return;
+  const svg=d3.select('#map-svg');
+  svg.selectAll('circle').remove();
+  svg.selectAll('text.clbl').remove();
+  const tip=document.getElementById('tip');
+  const mapCard=document.querySelector('.map-card');
+  const activeSet=new Set(filtered.map(l=>l.n));
+
+  LEADS.forEach((lead,i)=>{
+    const active=activeSet.has(lead.n);
+    const pt=proj([lead.lng+jitter(i,0),lead.lat+jitter(i,1)]);
+    if(!pt)return;
+    svg.append('circle')
+      .attr('cx',pt[0]).attr('cy',pt[1])
+      .attr('r',active?7:3.5)
+      .attr('fill',SC[lead.s])
+      .attr('opacity',active?0.92:0.1)
+      .attr('stroke',active?'#fff':'none')
+      .attr('stroke-width',active?1.8:0)
+      .style('cursor',active?'pointer':'default')
+      .on('mouseenter',function(event){
+        if(!active)return;
+        tip.style.display='block';
+        const br=mapCard.getBoundingClientRect();
+        const er=this.getBoundingClientRect();
+        let tx=er.left-br.left+14,ty=er.top-br.top-12;
+        if(tx+225>br.width)tx=er.left-br.left-230;
+        if(ty<0)ty=er.top-br.top+20;
+        tip.style.left=tx+'px';tip.style.top=ty+'px';
+        tip.innerHTML=`<strong>${lead.n}</strong><span class="ts">${lead.b} · ${lead.c}</span><br><span class="ts">Status: <b style="color:${SC[lead.s]}">${lead.s}</b></span><br><span class="ts">Tel: ${lead.t}</span><br><span class="te">${lead.e}</span>`;
+      })
+      .on('mouseleave',()=>{tip.style.display='none';});
+  });
+
+  const byCity={};
+  filtered.forEach(l=>{if(!byCity[l.c])byCity[l.c]=l;});
+  Object.values(byCity).forEach(lead=>{
+    const count=filtered.filter(x=>x.c===lead.c).length;
+    if(count<2)return;
+    const pt=proj([lead.lng,lead.lat]);
+    if(!pt)return;
+    const isDark=matchMedia('(prefers-color-scheme: dark)').matches;
+    svg.append('text').attr('class','clbl')
+      .attr('x',pt[0]).attr('y',pt[1]-12)
+      .attr('text-anchor','middle')
+      .attr('font-size','9').attr('font-weight','500')
+      .attr('fill',isDark?'rgba(255,255,255,0.45)':'rgba(0,0,0,0.4)')
+      .attr('font-family','DM Sans, sans-serif')
+      .text(lead.c+' ('+count+')');
+  });
+}
+
+function renderList(){
+  const lst=document.getElementById('lst');
+  lst.innerHTML='';
+  filtered.slice(0,80).forEach(l=>{
+    const d=document.createElement('div');
+    d.className='lead-row';
+    d.innerHTML=`<div class="ld" style="background:${SC[l.s]}"></div><span class="ln" title="${l.n}">${l.n}</span><span class="lc">${l.c}</span>`;
+    lst.appendChild(d);
+  });
+  if(filtered.length>80){
+    const m=document.createElement('div');
+    m.className='more-label';
+    m.textContent=`+ ${filtered.length-80} więcej rekordów`;
+    lst.appendChild(m);
+  }
+}
+
+function exportCSV(){
+  const rows=[['Firma','Branża','Miasto','Telefon','Email','Status'],...filtered.map(l=>[l.n,l.b,l.c,l.t,l.e,l.s])];
+  const csv=rows.map(r=>r.map(v=>'"'+v+'"').join(',')).join('\n');
+  const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download='leady_export.csv';a.click();
+  URL.revokeObjectURL(url);
+}
+
+populate();updateStats();renderList();
+
+const isDark=matchMedia('(prefers-color-scheme: dark)').matches;
+
+d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json').then(world=>{
+  const svg=d3.select('#map-svg');
+  const W=800,H=620;
+
+  proj=d3.geoMercator().center([19.5,52.1]).scale(3800).translate([W/2,H/2]);
+  const path=d3.geoPath(proj);
+  const countries=topojson.feature(world,world.objects.countries);
+
+  svg.append('rect').attr('width',W).attr('height',H)
+    .attr('fill',isDark?'#141b24':'#e8f4fb');
+
+  svg.selectAll('path.country')
+    .data(countries.features)
+    .join('path').attr('class','country')
+    .attr('d',path)
+    .attr('fill',d=>d.id==616?(isDark?'#1e2e42':'#d6e8f7'):'transparent')
+    .attr('stroke',d=>d.id==616?(isDark?'#2e4a66':'#8bb0d4'):'transparent')
+    .attr('stroke-width',d=>d.id==616?1.5:0);
+
+  renderDots();
+}).catch(()=>{
+  document.querySelector('.map-card').innerHTML='<div style="padding:3rem;text-align:center;color:var(--text2)">Błąd ładowania mapy — sprawdź połączenie internetowe.</div>';
+});
+</script>
+</body>
+</html>
